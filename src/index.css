@@ -21,7 +21,6 @@ html, body, #root {
   width:200px;
   height:100px;
   background-color: lightcoral;
-  
 }
 
 .card-hole {
@@ -33,4 +32,9 @@ html, body, #root {
   height:50px;
   background-color: white;
   border-radius: 50%;
+}
+
+.scene {
+  position: absolute;
+  
 }
