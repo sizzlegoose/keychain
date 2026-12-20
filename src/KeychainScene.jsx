@@ -33,18 +33,21 @@ export default function KeychainScene() {
         shape.holes.push(hole);
 
         const cardGeometry = new THREE.ShapeGeometry(shape);
-        const cardMaterial = new THREE.MeshBasicMaterial( { color: 0xff0000 } );
+        const cardMaterial = new THREE.MeshBasicMaterial( { colorWrite: false } );
         const card = new THREE.Mesh( cardGeometry, cardMaterial );
-        scene.add( card );
 
 
         // construct base ring
         const geometry = new THREE.TorusGeometry( 25, 5, 16, 50 );
         const material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
         const ring = new THREE.Mesh( geometry, material );
-        scene.add( ring );
+        
         ring.rotation.y = Math.PI / 4;
         ring.position.y = -40;
+
+        const keychain = new THREE.Group();
+        keychain.add(card, ring);
+        scene.add(keychain);
 
         renderer.render(scene, camera);
         
