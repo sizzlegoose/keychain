@@ -1,6 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
 import * as THREE from 'three'
 
+import { CARD_WIDTH, CARD_HEIGHT, HOLE_RADIUS, HOLE_X, HOLE_Y } from './cardSettings'
+import { RING_RADIUS, RING_TUBE } from './ringSettings';
+
 export default function KeychainScene() {
     const reference = useRef(null);
 
@@ -16,7 +19,7 @@ export default function KeychainScene() {
         renderer.setSize( window.innerWidth, window.innerHeight );
         reference.current.appendChild( renderer.domElement );
 
-        const sizeToHole = 100;
+        const sizeToHole = CARD_HEIGHT;
 
         // construct card for occlusion
         const shape = new THREE.Shape();
@@ -28,9 +31,9 @@ export default function KeychainScene() {
         shape.closePath();
 
         const hole = new THREE.Path();
-        hole.absarc(0, 0, sizeToHole / 4, 0, Math.PI * 2, false);
-
+        hole.absarc(HOLE_X, HOLE_Y, HOLE_RADIUS, 0, Math.PI * 2, false);
         shape.holes.push(hole);
+        
 
         const cardGeometry = new THREE.ShapeGeometry(shape);
         const cardMaterial = new THREE.MeshBasicMaterial( { colorWrite: false } );
@@ -38,20 +41,45 @@ export default function KeychainScene() {
 
 
         // construct base ring
-        const geometry = new THREE.TorusGeometry( 25, 5, 16, 50 );
+        const geometry = new THREE.TorusGeometry( RING_RADIUS, RING_TUBE, 16, 50 );
         const material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
         const ring = new THREE.Mesh( geometry, material );
-        
-        ring.rotation.y = Math.PI / 4;
-        ring.position.y = -40;
 
+        ring.rotation.y = Math.PI / 4;
+        ring.position.y = -(RING_RADIUS - RING_TUBE);
+
+        // create pivot for top of ring / bottom of hole
+        const pivot = new THREE.Group();
+        pivot.add(ring)
+
+        pivot.position.x = HOLE_X;
+        pivot.position.y = HOLE_Y - HOLE_RADIUS;
+
+        //TEMP *DELETE LATER* pivot reference
+        const pivotDot = new THREE.Mesh(
+        new THREE.SphereGeometry(3),
+        new THREE.MeshBasicMaterial({ color: 0x0000ff, depthTest: false }));
+        pivot.add(pivotDot);
+
+        //draw order
+        card.renderOrder = 1;
+        ring.renderOrder = 2;
+
+        //group everything for ease of modification
         const keychain = new THREE.Group();
-        keychain.add(card, ring);
+        keychain.add(card, pivot);
         scene.add(keychain);
 
-        renderer.render(scene, camera);
+        function animate() {
+            ring.rotation.y += 0.01;
+            pivot.rotation.z = 0.5
+            renderer.render(scene, camera);
+        }
+
+        renderer.setAnimationLoop(animate);
         
         return () => {
+            renderer.setAnimationLoop(null);
             renderer.domElement.remove();
             renderer.dispose();
         };
