@@ -78,13 +78,55 @@ export default function KeychainScene() {
         const gravity = new THREE.Vector2(0, -0.5);
 
 
-        function animate() {
+        //vars for fixed time step at 60 fps
+        let lastTime = null;
+        const STEP = 1000 / 60;
+        let accumulator = 0;
+
+        //sleep calculations for when ring is still
+        let asleep = false;
+        let stillSteps = 0;
+
+        //ring swing 
+        function step() {
             const velocity = point.clone().sub(previous);
             velocity.multiplyScalar(1.005);
             previous.copy(point);
             point.add(velocity).add(gravity);
             point.setLength(length);
             pivot.rotation.z = Math.atan2(point.x, -point.y);
+
+            if (velocity.length() < 0.01) {
+                stillSteps += 1;
+            } else {
+                stillSteps = 0;
+            }
+
+            if (stillSteps >= 30) {
+                asleep = true;
+            }
+        }
+
+        function animate(time) {
+            if (lastTime === null) {
+                lastTime = time;
+            }
+
+            const elapsed = time - lastTime;
+            lastTime = time;
+
+            //end the function early so step() and render does not run
+            if (asleep) {
+                accumulator = 0;
+                return;
+            }
+
+            accumulator += elapsed;
+
+            while (accumulator >= STEP) {
+                step();
+                accumulator -= STEP;
+            }
 
             // ring.rotation.y += 0.01;
             // pivot.rotation.z = 0.5;
@@ -97,7 +139,7 @@ export default function KeychainScene() {
             renderer.setAnimationLoop(null);
             renderer.domElement.remove();
             renderer.dispose();
-        };
+        }
     }, [])
 
     return (
