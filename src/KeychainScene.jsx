@@ -45,7 +45,7 @@ export default function KeychainScene() {
         const material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
         const ring = new THREE.Mesh( geometry, material );
 
-        ring.rotation.y = Math.PI / 4;
+        ring.rotation.y = Math.PI / 3;
         ring.position.y = -(RING_RADIUS - RING_TUBE);
 
         // create pivot for top of ring / bottom of hole
@@ -70,9 +70,24 @@ export default function KeychainScene() {
         keychain.add(card, pivot);
         scene.add(keychain);
 
+        
+        //setup before animation
+        const length = 2 * (RING_RADIUS - RING_TUBE);
+        const point = new THREE.Vector2(length, 0);
+        const previous = new THREE.Vector2(length, 0);
+        const gravity = new THREE.Vector2(0, -0.5);
+
+
         function animate() {
-            ring.rotation.y += 0.01;
-            pivot.rotation.z = 0.5
+            const velocity = point.clone().sub(previous);
+            velocity.multiplyScalar(1.005);
+            previous.copy(point);
+            point.add(velocity).add(gravity);
+            point.setLength(length);
+            pivot.rotation.z = Math.atan2(point.x, -point.y);
+
+            // ring.rotation.y += 0.01;
+            // pivot.rotation.z = 0.5;
             renderer.render(scene, camera);
         }
 
