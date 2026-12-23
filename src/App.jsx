@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense } from 'react'
 
 import Card from './Card'
 import KeychainScene from './KeychainScene'
@@ -9,7 +9,9 @@ export default function App() {
   <>
     <h1 className="title">Keychain</h1>
     <Card />
-    <KeychainScene></KeychainScene>
+    <Suspense fallback={null}>
+      <KeychainScene />
+    </Suspense>
   </>
 
   )

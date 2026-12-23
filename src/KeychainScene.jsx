@@ -1,10 +1,13 @@
-import { useState, useRef, useEffect } from 'react'
+import { use, useState, useRef, useEffect } from 'react'
 import * as THREE from 'three'
 
+import { rapierReady } from './physics';
 import { CARD_WIDTH, CARD_HEIGHT, HOLE_RADIUS, HOLE_X, HOLE_Y } from './cardSettings'
 import { RING_RADIUS, RING_TUBE } from './ringSettings';
 
 export default function KeychainScene() {
+    use(rapierReady);
+
     const reference = useRef(null);
 
     useEffect(() => {
@@ -45,7 +48,7 @@ export default function KeychainScene() {
         const material = new THREE.MeshBasicMaterial( { color: 0x00ff00 } );
         const ring = new THREE.Mesh( geometry, material );
 
-        ring.rotation.y = Math.PI / 3;
+        ring.rotation.y = Math.PI / 4;
         ring.position.y = -(RING_RADIUS - RING_TUBE);
 
         // create pivot for top of ring / bottom of hole
@@ -73,8 +76,11 @@ export default function KeychainScene() {
         
         //setup before animation
         const length = 2 * (RING_RADIUS - RING_TUBE);
-        const point = new THREE.Vector2(length, 0);
-        const previous = new THREE.Vector2(length, 0);
+
+        const startAngle = 0.5; // radians
+        const point = new THREE.Vector2(Math.sin(startAngle) * length, -Math.cos(startAngle) * length);
+        const previous = new THREE.Vector2(Math.sin(startAngle) * length, -Math.cos(startAngle) * length);
+
         const gravity = new THREE.Vector2(0, -0.5);
 
 
