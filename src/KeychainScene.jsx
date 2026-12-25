@@ -1,9 +1,11 @@
-import { use, useState, useRef, useEffect } from 'react'
+import { use, useRef, useEffect } from 'react'
 import * as THREE from 'three'
+import RAPIER from '@dimforge/rapier3d-compat';
 
 import { rapierReady } from './physics';
 import { CARD_WIDTH, CARD_HEIGHT, HOLE_RADIUS, HOLE_X, HOLE_Y } from './cardSettings'
 import { RING_RADIUS, RING_TUBE } from './ringSettings';
+import { PX_PER_UNIT } from './physicsSettings';
 
 export default function KeychainScene() {
     use(rapierReady);
@@ -22,11 +24,39 @@ export default function KeychainScene() {
         renderer.setSize( window.innerWidth, window.innerHeight );
         reference.current.appendChild( renderer.domElement );
 
-        const sizeToHole = CARD_HEIGHT;
+        const STEP = 1000 / 60;
+        //rapier world setup
+        const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+        world.timestep = STEP / 1000;
+
+        const anchorY = (HOLE_Y - HOLE_RADIUS) / PX_PER_UNIT;
+        const anchorDesc = RAPIER.RigidBodyDesc.kinematicPositionBased()
+            .setTranslation(HOLE_X / PX_PER_UNIT, anchorY, 0);
+        const anchor = world.createRigidBody(anchorDesc);
+
+        const ringInner = (RING_RADIUS - RING_TUBE) / PX_PER_UNIT;
+        const ringDesc = RAPIER.RigidBodyDesc.dynamic()
+            .setTranslation(HOLE_X / PX_PER_UNIT, anchorY - ringInner, 0)
+            .setAdditionalMassProperties(
+            1,
+            { x: 0, y: 0, z: 0 },
+            { x: 0.03, y: 0.03, z: 0.06 },
+            { x: 0, y: 0, z: 0, w: 1 }
+        );
+        const ringBody = world.createRigidBody(ringDesc);
+        
+        const jointData = RAPIER.JointData.revolute(
+            { x: 0, y: 0, z: 0 },
+            { x: 0, y: ringInner, z: 0 },
+            { x: 0, y: 0, z: 1 }
+        );
+        const joint = world.createImpulseJoint(jointData, anchor, ringBody, true);
+
+        ringBody.applyImpulse({ x: 0.5, y: 0, z: 0 }, true);
 
         // construct card for occlusion
         const shape = new THREE.Shape();
-        const width = sizeToHole * 2, height = sizeToHole;
+        const width = CARD_WIDTH, height = CARD_HEIGHT;
         shape.moveTo(-width / 2, -height / 2);
         shape.lineTo(width / 2, -height / 2);
         shape.lineTo(width / 2, height / 2);
@@ -49,68 +79,44 @@ export default function KeychainScene() {
         const ring = new THREE.Mesh( geometry, material );
 
         ring.rotation.y = Math.PI / 4;
-        ring.position.y = -(RING_RADIUS - RING_TUBE);
 
-        // create pivot for top of ring / bottom of hole
-        const pivot = new THREE.Group();
-        pivot.add(ring)
-
-        pivot.position.x = HOLE_X;
-        pivot.position.y = HOLE_Y - HOLE_RADIUS;
-
-        //TEMP *DELETE LATER* pivot reference
-        const pivotDot = new THREE.Mesh(
-        new THREE.SphereGeometry(3),
-        new THREE.MeshBasicMaterial({ color: 0x0000ff, depthTest: false }));
-        pivot.add(pivotDot);
 
         //draw order
         card.renderOrder = 1;
         ring.renderOrder = 2;
 
         //group everything for ease of modification
+        const ringGroup = new THREE.Group();
+        ringGroup.add(ring)
+
+
         const keychain = new THREE.Group();
-        keychain.add(card, pivot);
+        keychain.add(card, ringGroup);
         scene.add(keychain);
 
         
-        //setup before animation
-        const length = 2 * (RING_RADIUS - RING_TUBE);
-
-        const startAngle = 0.5; // radians
-        const point = new THREE.Vector2(Math.sin(startAngle) * length, -Math.cos(startAngle) * length);
-        const previous = new THREE.Vector2(Math.sin(startAngle) * length, -Math.cos(startAngle) * length);
-
-        const gravity = new THREE.Vector2(0, -0.5);
 
 
         //vars for fixed time step at 60 fps
         let lastTime = null;
-        const STEP = 1000 / 60;
+        
         let accumulator = 0;
 
         //sleep calculations for when ring is still
         let asleep = false;
-        let stillSteps = 0;
 
         //ring swing 
         function step() {
-            const velocity = point.clone().sub(previous);
-            velocity.multiplyScalar(1.005);
-            previous.copy(point);
-            point.add(velocity).add(gravity);
-            point.setLength(length);
-            pivot.rotation.z = Math.atan2(point.x, -point.y);
 
-            if (velocity.length() < 0.01) {
-                stillSteps += 1;
-            } else {
-                stillSteps = 0;
-            }
+            world.step()
 
-            if (stillSteps >= 30) {
-                asleep = true;
-            }
+            const p = ringBody.translation();
+            ringGroup.position.set(p.x * PX_PER_UNIT, p.y * PX_PER_UNIT, p.z * PX_PER_UNIT);
+
+            const r = ringBody.rotation()
+            ringGroup.quaternion.set(r.x, r.y, r.z, r.w);
+
+            asleep = ringBody.isSleeping();
         }
 
         function animate(time) {
@@ -134,8 +140,6 @@ export default function KeychainScene() {
                 accumulator -= STEP;
             }
 
-            // ring.rotation.y += 0.01;
-            // pivot.rotation.z = 0.5;
             renderer.render(scene, camera);
         }
 
@@ -143,6 +147,7 @@ export default function KeychainScene() {
         
         return () => {
             renderer.setAnimationLoop(null);
+            world.free();
             renderer.domElement.remove();
             renderer.dispose();
         }
