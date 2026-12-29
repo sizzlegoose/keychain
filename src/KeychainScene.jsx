@@ -28,6 +28,7 @@ export default function KeychainScene() {
         //rapier world setup
         const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
         world.timestep = STEP / 1000;
+        world.lengthUnit = 0.1;
 
         const anchorY = (HOLE_Y - HOLE_RADIUS) / PX_PER_UNIT;
         const anchorDesc = RAPIER.RigidBodyDesc.kinematicPositionBased()
@@ -42,7 +43,9 @@ export default function KeychainScene() {
             { x: 0, y: 0, z: 0 },
             { x: 0.03, y: 0.03, z: 0.06 },
             { x: 0, y: 0, z: 0, w: 1 }
-        );
+            )
+            .setLinearDamping(0.1)
+            .setAngularDamping(0.5);
         const ringBody = world.createRigidBody(ringDesc);
         
         const jointData = RAPIER.JointData.revolute(
@@ -52,7 +55,7 @@ export default function KeychainScene() {
         );
         const joint = world.createImpulseJoint(jointData, anchor, ringBody, true);
 
-        ringBody.applyImpulse({ x: 0.5, y: 0, z: 0 }, true);
+
 
         // construct card for occlusion
         const shape = new THREE.Shape();
@@ -80,7 +83,6 @@ export default function KeychainScene() {
 
         ring.rotation.y = Math.PI / 4;
 
-
         //draw order
         card.renderOrder = 1;
         ring.renderOrder = 2;
@@ -95,8 +97,6 @@ export default function KeychainScene() {
         scene.add(keychain);
 
         
-
-
         //vars for fixed time step at 60 fps
         let lastTime = null;
         
@@ -105,19 +105,25 @@ export default function KeychainScene() {
         //sleep calculations for when ring is still
         let asleep = false;
 
-        //ring swing 
-        function step() {
-
-            world.step()
-
+        function syncRing() {
             const p = ringBody.translation();
             ringGroup.position.set(p.x * PX_PER_UNIT, p.y * PX_PER_UNIT, p.z * PX_PER_UNIT);
 
             const r = ringBody.rotation()
             ringGroup.quaternion.set(r.x, r.y, r.z, r.w);
+        }
 
+        //ring swing 
+        function step() {
+            world.step();
+            syncRing();
             asleep = ringBody.isSleeping();
         }
+
+        //apply one worldstep and nudge it and sync first frame
+        syncRing();
+        world.step();
+        ringBody.applyImpulse({ x: 0.5, y: 0, z: 0 }, true);
 
         function animate(time) {
             if (lastTime === null) {
