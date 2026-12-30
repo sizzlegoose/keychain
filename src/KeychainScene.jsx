@@ -5,7 +5,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { rapierReady } from './physics';
 import { CARD_WIDTH, CARD_HEIGHT, HOLE_RADIUS, HOLE_X, HOLE_Y } from './cardSettings'
 import { RING_RADIUS, RING_TUBE } from './ringSettings';
+import { CHAIN_LINKS, CHAIN_LINK_LENGTH, CHAIN_DAMPING, CHAIN_GRAVITY, CHAIN_SUBSTEPS } from './chainSettings';
 import { PX_PER_UNIT } from './physicsSettings';
+
 
 export default function KeychainScene() {
     use(rapierReady);
@@ -35,7 +37,10 @@ export default function KeychainScene() {
             .setTranslation(HOLE_X / PX_PER_UNIT, anchorY, 0);
         const anchor = world.createRigidBody(anchorDesc);
 
+
         const ringInner = (RING_RADIUS - RING_TUBE) / PX_PER_UNIT;
+        const ringBottom = new THREE.Vector3(0, -ringInner, 0);
+
         const ringDesc = RAPIER.RigidBodyDesc.dynamic()
             .setTranslation(HOLE_X / PX_PER_UNIT, anchorY - ringInner, 0)
             .setAdditionalMassProperties(
@@ -55,8 +60,6 @@ export default function KeychainScene() {
         );
         const joint = world.createImpulseJoint(jointData, anchor, ringBody, true);
 
-
-
         // construct card for occlusion
         const shape = new THREE.Shape();
         const width = CARD_WIDTH, height = CARD_HEIGHT;
@@ -70,7 +73,6 @@ export default function KeychainScene() {
         hole.absarc(HOLE_X, HOLE_Y, HOLE_RADIUS, 0, Math.PI * 2, false);
         shape.holes.push(hole);
         
-
         const cardGeometry = new THREE.ShapeGeometry(shape);
         const cardMaterial = new THREE.MeshBasicMaterial( { colorWrite: false } );
         const card = new THREE.Mesh( cardGeometry, cardMaterial );
@@ -83,6 +85,42 @@ export default function KeychainScene() {
 
         ring.rotation.y = Math.PI / 4;
 
+        // construct chain
+        const chainGravity = new THREE.Vector3(0, -CHAIN_GRAVITY, 0);
+
+        const topChainX = HOLE_X;
+        const topChainY = (anchorY - (ringInner * 2)) * PX_PER_UNIT;
+
+        const points = [];
+        const previous = [];
+
+        const numPoints = CHAIN_LINKS + 1;
+
+
+        for (let i = 0; i < numPoints; i++) {
+            const y = topChainY - i * CHAIN_LINK_LENGTH;
+
+            points.push(new THREE.Vector3(topChainX, y, 0));
+            previous.push(new THREE.Vector3(topChainX, y, 0));
+        }
+
+        //convert a body's local coords into world coords (in pixels)
+        function worldPoint(body, local) {
+            const p = local.clone();
+
+            const r = body.rotation();
+            const q = new THREE.Quaternion(r.x, r.y, r.z, r.w);
+            p.applyQuaternion(q);
+
+            const pos = body.translation();
+            const t = new THREE.Vector3(pos.x, pos.y, pos.z);
+            p.add(t);
+
+            p.multiplyScalar(PX_PER_UNIT);
+            return p;
+        }
+
+
         //draw order
         card.renderOrder = 1;
         ring.renderOrder = 2;
@@ -91,8 +129,28 @@ export default function KeychainScene() {
         const ringGroup = new THREE.Group();
         ringGroup.add(ring)
 
-
         const keychain = new THREE.Group();
+
+        //TEMPORARY chain top link points
+        const chainDots = [];
+
+        const dotGeometry = new THREE.SphereGeometry(2, 8, 6);
+        const dotMaterial = new THREE.MeshBasicMaterial( { color: 0xff0000 } )
+
+        for (let i = 0; i < numPoints; i++) {
+            const dot = new THREE.Mesh(dotGeometry, dotMaterial);
+            chainDots.push(dot);
+            
+            keychain.add(dot);
+        }
+
+        function syncChain() {
+            for (let i = 0; i < numPoints; i++) {
+                chainDots[i].position.copy(points[i]);
+            }
+        }
+
+        //rest of group code
         keychain.add(card, ringGroup);
         scene.add(keychain);
 
@@ -113,10 +171,54 @@ export default function KeychainScene() {
             ringGroup.quaternion.set(r.x, r.y, r.z, r.w);
         }
 
+
+        const gravPerSubStep = chainGravity.divideScalar(CHAIN_SUBSTEPS**2);
+        const dampPerSubStep = CHAIN_DAMPING ** (1 / CHAIN_SUBSTEPS);
+
         //ring swing 
         function step() {
             world.step();
             syncRing();
+            const ringBottomWorld = worldPoint(ringBody, ringBottom);
+
+            for (let s = 0; s < CHAIN_SUBSTEPS; s++) {
+
+
+                //Verlet movement for chain free points 
+                points[0].copy(ringBottomWorld);
+
+                for (let i = 1; i < numPoints; i++) {
+                    const velocity = points[i].clone().sub(previous[i]);
+                    velocity.multiplyScalar(CHAIN_DAMPING);
+                    previous[i].copy(points[i]);
+                    points[i].add(velocity).add(chainGravity);
+            }
+
+                //fix/adjust each link 
+                for (let i = 0; i < CHAIN_LINKS; i++) {
+                    const a = points[i];
+                    const b = points[i + 1];
+
+                    const delta = b.clone().sub(a);
+                    const distance = delta.length();
+
+                    const error = distance - CHAIN_LINK_LENGTH;
+                    const correction = delta.normalize().multiplyScalar(error);
+
+                    if (i === 0) {
+                        b.sub(correction);
+                    } else {
+                        const half = correction.multiplyScalar(0.5);
+                        a.add(half);
+                        b.sub(half);
+                    }
+                }
+            }
+
+
+
+
+            syncChain();
             asleep = ringBody.isSleeping();
         }
 
