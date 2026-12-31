@@ -213,13 +213,20 @@ export default function KeychainScene() {
                         b.sub(half);
                     }
                 }
+
+                let chainStill = true;
+
+                for (let i = 1; i < numPoints; i++) {
+                    const movement = points[i].clone().sub(previous[i]);
+                    if (movement.length() < 0.01) {
+                        chainStill = false;
+                    }
+                }
             }
 
 
-
-
             syncChain();
-            asleep = ringBody.isSleeping();
+            asleep = ringBody.isSleeping() && chainStill;
         }
 
         //apply one worldstep and nudge it and sync first frame
