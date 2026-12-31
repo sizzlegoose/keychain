@@ -5,7 +5,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { rapierReady } from './physics';
 import { CARD_WIDTH, CARD_HEIGHT, HOLE_RADIUS, HOLE_X, HOLE_Y } from './cardSettings'
 import { RING_RADIUS, RING_TUBE } from './ringSettings';
-import { CHAIN_LINKS, CHAIN_LINK_LENGTH, CHAIN_DAMPING, CHAIN_GRAVITY, CHAIN_SUBSTEPS } from './chainSettings';
+import { CHAIN_LINKS, CHAIN_LINK_LENGTH, CHAIN_DAMPING, CHAIN_GRAVITY, CHAIN_SUBSTEPS, CHAIN_LINK_TUBE } from './chainSettings';
 import { PX_PER_UNIT } from './physicsSettings';
 
 
@@ -104,6 +104,8 @@ export default function KeychainScene() {
             previous.push(new THREE.Vector3(topChainX, y, 0));
         }
 
+
+
         //convert a body's local coords into world coords (in pixels)
         function worldPoint(body, local) {
             const p = local.clone();
@@ -130,6 +132,28 @@ export default function KeychainScene() {
         ringGroup.add(ring)
 
         const keychain = new THREE.Group();
+
+        //construct link
+        const linkRadius = CHAIN_LINK_LENGTH / 2 + CHAIN_LINK_TUBE;
+        const linkGeometry = new THREE.TorusGeometry( linkRadius, CHAIN_LINK_TUBE, 8, 16 );
+        const linkMaterial = new THREE.MeshBasicMaterial( { color: 0x0000ff } );
+        const chainLinks = [];
+
+        for (let i = 0; i < CHAIN_LINKS; i++) {
+            const linkMesh = new THREE.Mesh(linkGeometry, linkMaterial);
+            chainLinks.push(linkMesh);
+
+            keychain.add(linkMesh);
+        }
+
+        //link positioning and rotation
+        function syncLinks() {
+            for (let i = 0; i < CHAIN_LINKS; i++) {
+                chainLinks[i].position
+                .addVectors(points[i], points[i + 1])
+                .multiplyScalar(0.5);
+            }
+        }
 
         //TEMPORARY chain top link points
         const chainDots = [];
@@ -171,9 +195,11 @@ export default function KeychainScene() {
             ringGroup.quaternion.set(r.x, r.y, r.z, r.w);
         }
 
-
         const gravPerSubStep = chainGravity.divideScalar(CHAIN_SUBSTEPS**2);
         const dampPerSubStep = CHAIN_DAMPING ** (1 / CHAIN_SUBSTEPS);
+
+        
+        
 
         //ring swing 
         function step() {
@@ -226,11 +252,15 @@ export default function KeychainScene() {
 
 
             syncChain();
+            syncLinks();
             asleep = ringBody.isSleeping() && chainStill;
         }
 
         //apply one worldstep and nudge it and sync first frame
         syncRing();
+        syncChain();
+        syncLinks();
+
         world.step();
         ringBody.applyImpulse({ x: 0.5, y: 0, z: 0 }, true);
 
